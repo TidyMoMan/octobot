@@ -1,0 +1,50 @@
+"""Octobot — basic Discord bot boilerplate (discord.py).
+
+Run:
+    python bot.py
+Requires DISCORD_TOKEN in the environment (see .env.example).
+"""
+import os
+import discord
+from discord.ext import commands
+
+# Intents: enable what the bot actually needs. Privileged intents
+# (members, presences) must be toggled on in the Discord Dev Portal.
+intents = discord.Intents.default()
+intents.message_content = True  # privileged — needed for !commands in messages
+
+# Command prefix for classic text commands; also uses app (slash) commands.
+bot = commands.Bot(command_prefix="!", intents=intents)
+
+
+@bot.event
+async def on_ready() -> None:
+    print(f"Logged in as {bot.user} (id={bot.user.id})")
+    print(f"Guilds: {len(bot.guilds)}")
+    print("------")
+
+
+@bot.command(name="ping")
+async def ping(ctx: commands.Context) -> None:
+    """Health check."""
+    await ctx.send(f"pong ({round(bot.latency * 1000)} ms)")
+
+
+async def main() -> None:
+    # Load extension cogs from ./cogs if present.
+    cogs_dir = os.path.join(os.path.dirname(__file__), "cogs")
+    if os.path.isdir(cogs_dir):
+        for entry in os.listdir(cogs_dir):
+            if entry.endswith(".py") and not entry.startswith("_"):
+                await bot.load_extension(f"cogs.{entry[:-3]}")
+    token = os.environ.get("DISCORD_TOKEN")
+    if not token:
+        raise RuntimeError("DISCORD_TOKEN not set (copy .env.example to .env)")
+    async with bot:
+        await bot.start(token)
+
+
+if __name__ == "__main__":
+    import asyncio
+
+    asyncio.run(main())
