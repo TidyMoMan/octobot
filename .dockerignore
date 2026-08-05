@@ -1,0 +1,12 @@
+# Never bake secrets or local state into the image.
+.env
+.venv
+venv
+__pycache__
+*.pyc
+.git
+.gitignore
+Dockerfile
+docker-compose.yml
+README.md
+.env.example

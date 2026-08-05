@@ -1,0 +1,9 @@
+services:
+  octobot:
+    build: .
+    # Reads DISCORD_TOKEN (and any other vars) from a local .env file.
+    # Create it from .env.example — .env is gitignored and never committed.
+    env_file:
+      - .env
+    restart: unless-stopped
+    # The bot needs no exposed ports; it only makes outbound connections.

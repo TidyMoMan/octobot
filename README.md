@@ -19,6 +19,18 @@ python bot.py
 - `cogs/stats.py` — `/stats` slash command stub (the stats mandate).
 - `.env.example` — token template (copy to `.env`, never commit the real one).
 
+## Docker (recommended for hosting)
+
+```bash
+cp .env.example .env        # paste your DISCORD_TOKEN
+docker compose build
+docker compose up -d        # tail logs with: docker compose logs -f
+```
+
+The image runs as a non-root user; the token comes only from `.env` via
+`env_file` — never baked into the image. `restart: unless-stopped` keeps it
+alive. Stop with `docker compose down`.
+
 ## Next steps
 
 - Enable the `MESSAGE CONTENT` intent in the Discord Dev Portal (used by `!ping`).

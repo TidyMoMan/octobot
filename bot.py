@@ -5,8 +5,17 @@ Run:
 Requires DISCORD_TOKEN in the environment (see .env.example).
 """
 import os
+
 import discord
 from discord.ext import commands
+
+# Load .env (local dev + docker compose env_file). No-op if file absent.
+try:
+    from dotenv import load_dotenv
+
+    load_dotenv()
+except ImportError:
+    pass
 
 # Intents: enable what the bot actually needs. Privileged intents
 # (members, presences) must be toggled on in the Discord Dev Portal.
