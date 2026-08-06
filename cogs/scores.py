@@ -51,10 +51,13 @@ from discord.ext import commands
 DATA_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "data")
 DB_PATH = os.path.join(DATA_DIR, "scores.json")
 
-SCORE_CAP = 10          # per-game score is capped at 10 (clamped on ingest)
 MAX_PLACEMENTS = 64     # arbitrary-but-large cap on placements per season
 
-HEADER_RE = re.compile(r"^season\s+(\d+)\s+scores?\b", re.IGNORECASE)
+# Season headers in the wild are prefixed, e.g. "**The Octo-Games Season 14
+# Scores**" — so we match "Season N" anywhere in the line, not anchored to the
+# start. The trailing "scores?" is required so "Game Changes in Season 8" (no
+# "score" word) does NOT get treated as a standings header.
+HEADER_RE = re.compile(r"season\s+(\d+)\s+scores?\b", re.IGNORECASE)
 PLACEMENT_RE = re.compile(r"^\s*(\d+)(st|nd|rd|th)\s*[-\u2013\u2014]\s*(.+)$")
 SCORE_RE = re.compile(r"\((\d+)\)\s*$")  # trailing (score) on a placement line
 
@@ -82,14 +85,15 @@ def ordinal_suffix(n: int) -> str:
 
 
 def parse_score(text: str):
-    """Extract a trailing (score) from a placement line; clamp to SCORE_CAP.
+    """Extract a trailing (score) from a placement line.
 
-    Returns (player_name, score_or_None).
+    Returns (player_name, score_or_None). The raw score is stored as-is — the
+    live server uses scores well above 10 (e.g. 43, 83), so we do NOT clamp.
     """
     score = None
     m = SCORE_RE.search(text)
     if m:
-        score = min(int(m.group(1)), SCORE_CAP)
+        score = int(m.group(1))
         text = text[: m.start()].strip()
     return text.strip(), score
 
@@ -109,7 +113,7 @@ def _handle_placement(out, season, line):
     out.append((season, num, f"{num}{suffix}", player, score))
 
 
-def parse_message(content: str):
+def parse_message(content: str, default_season=None):
     """Yield (season, placement, ordinal, player, score) tuples from a message.
 
     A "Season N Scores" line opens a season; following placement lines are
@@ -121,15 +125,15 @@ def parse_message(content: str):
         (e.g. "Season 12 Scores 1st - name (10)"). The header sets the season
         and the remainder of that line is also parsed, so the top score isn't
         dropped.
-      - If the season header is stripped/merged by Discord and never appears on
-        its own line, we fall back to detecting "Season N" anywhere in the
-        message and attribute all placements to it.
+      - If no "Season N" header is found (e.g. scoreboards titled
+        "Total Number of Season Wins"), `default_season` is used so the
+        placements still ingest instead of being silently dropped.
     """
     out = []
     current_season = None
     for line in content.splitlines():
         line = strip_markdown(line)
-        header = HEADER_RE.match(line)
+        header = HEADER_RE.search(line)
         if header:
             current_season = int(header.group(1))
             # Parse a placement that trails the header on the same line.
@@ -139,19 +143,18 @@ def parse_message(content: str):
             continue
         _handle_placement(out, current_season, line)
 
-    if not out:
-        # Fallback: no season header line found at all. Look for "Season N"
-        # anywhere and attribute every placement in the message to it.
-        m = re.search(r"season\s+(\d+)", content, re.IGNORECASE)
-        if m:
-            season = int(m.group(1))
-            for line in content.splitlines():
-                _handle_placement(out, season, strip_markdown(line))
+    if not out and default_season is not None:
+        # No "Season N" header found. Treat the whole message as one board
+        # attributed to default_season (e.g. the channel name).
+        for line in content.splitlines():
+            _handle_placement(out, default_season, strip_markdown(line))
     return out
 
 
-def _key(game_id, season, placement) -> str:
-    return f"{game_id}::{season}::{placement}"
+def _key(game_id, season, placement, player) -> str:
+    # Include the player so tied placements (e.g. two 4th places in one season)
+    # don't overwrite each other in the DB.
+    return f"{game_id}::{season}::{placement}::{player}"
 
 
 def load_db() -> dict:
@@ -179,10 +182,12 @@ async def ingest_channel(channel: discord.TextChannel, limit: int = 2000) -> tup
     stored = 0
     async for msg in channel.history(limit=limit, oldest_first=False):
         scanned += 1
-        for season, placement, ordinal, player, score in parse_message(msg.content):
+        for season, placement, ordinal, player, score in parse_message(
+            msg.content, default_season=channel.name
+        ):
             if placement > MAX_PLACEMENTS:
                 continue
-            records[_key(channel.id, season, placement)] = {
+            records[_key(channel.id, season, placement, player)] = {
                 "game_id": str(channel.id),
                 "game": channel.name,
                 "season": season,
