@@ -6,10 +6,10 @@ services:
     env_file:
       - .env
     restart: unless-stopped
-    # Persist the bot's data dir (scrape dumps, scores.json) across rebuilds.
+    # Persist the bot's data dir (scrape dumps, scores.json) on the host so it
+    # survives rebuilds. Bind-mounted to ./data and chowned to the octo UID
+    # (999) so the non-root bot can write. (Named volumes trip a bug in the
+    # docker-compose v1 on this host, hence the bind mount.)
     volumes:
-      - octobot_data:/app/data
+      - ./data:/app/data
     # The bot needs no exposed ports; it only makes outbound connections.
-
-volumes:
-  octobot_data:
