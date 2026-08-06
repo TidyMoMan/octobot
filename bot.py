@@ -30,6 +30,13 @@ bot = commands.Bot(command_prefix="!", intents=intents)
 async def on_ready() -> None:
     print(f"Logged in as {bot.user} (id={bot.user.id})")
     print(f"Guilds: {len(bot.guilds)}")
+    # Push slash commands (app_commands) to Discord. Without this they exist
+    # in the tree but never show up in the client.
+    try:
+        synced = await bot.tree.sync()
+        print(f"Synced {len(synced)} slash command(s)")
+    except Exception as exc:  # noqa: BLE001 - surface sync failures, keep running
+        print(f"Command sync failed: {exc}")
     print("------")
 
 

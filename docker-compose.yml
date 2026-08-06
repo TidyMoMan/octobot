@@ -6,4 +6,10 @@ services:
     env_file:
       - .env
     restart: unless-stopped
+    # Persist the bot's data dir (scrape dumps, scores.json) across rebuilds.
+    volumes:
+      - octobot_data:/app/data
     # The bot needs no exposed ports; it only makes outbound connections.
+
+volumes:
+  octobot_data:
