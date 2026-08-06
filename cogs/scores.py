@@ -58,6 +58,21 @@ HEADER_RE = re.compile(r"^season\s+(\d+)\s+scores\b.*$", re.IGNORECASE)
 PLACEMENT_RE = re.compile(r"^\s*(\d+)(st|nd|rd|th)\s*[-\u2013\u2014]\s*(.+)$")
 SCORE_RE = re.compile(r"\((\d+)\)\s*$")  # trailing (score) on a placement line
 
+# Discord renders **bold** and *italic* and `code` with markdown markers that
+# are sent through in the message content. A bolded season header comes through
+# as "**Season 12 Scores**" and a bolded score as "(**10**)", neither of which
+# our matchers expect. Strip those markers (but NOT underscores — player names
+# like azure_kid rely on them) before matching.
+_MD_RE = re.compile(r"(\*\*|\*|`|__)")
+
+
+def strip_markdown(text: str) -> str:
+    """Remove Discord markdown wrappers (bold/italic/code) from a line.
+
+    Underscores are deliberately left alone so names like azure_kid survive.
+    """
+    return _MD_RE.sub("", text)
+
 
 def ordinal_suffix(n: int) -> str:
     """Return the correct ordinal suffix for an integer (11th, 21st, ...)."""
@@ -90,6 +105,7 @@ def parse_message(content: str):
     out = []
     current_season = None
     for line in content.splitlines():
+        line = strip_markdown(line)
         header = HEADER_RE.match(line)
         if header:
             current_season = int(header.group(1))
