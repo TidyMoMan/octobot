@@ -30,11 +30,22 @@ bot = commands.Bot(command_prefix="!", intents=intents)
 async def on_ready() -> None:
     print(f"Logged in as {bot.user} (id={bot.user.id})")
     print(f"Guilds: {len(bot.guilds)}")
-    # Push slash commands (app_commands) to Discord. Without this they exist
-    # in the tree but never show up in the client.
+    # Sync slash commands. We register commands globally (via @app_commands.command
+    # decorators), but global commands can take up to an hour to become
+    # interactive in a guild. To make them work INSTANTLY, copy the global tree
+    # into each guild we're in and sync that guild — guild-scoped commands go
+    # live immediately. `copy_global_to` + `sync(guild=...)` is the supported way.
     try:
-        synced = await bot.tree.sync()
-        print(f"Synced {len(synced)} slash command(s)")
+        if bot.guilds:
+            synced = 0
+            for guild in bot.guilds:
+                bot.tree.copy_global_to(guild=guild)
+                g_commands = await bot.tree.sync(guild=guild)
+                synced += len(g_commands)
+            print(f"Synced {synced} slash command(s) to {len(bot.guilds)} guild(s)")
+        else:
+            synced = await bot.tree.sync()
+            print(f"Synced {synced} global slash command(s)")
     except Exception as exc:  # noqa: BLE001 - surface sync failures, keep running
         print(f"Command sync failed: {exc}")
     print("------")
