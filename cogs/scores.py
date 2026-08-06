@@ -54,7 +54,7 @@ DB_PATH = os.path.join(DATA_DIR, "scores.json")
 SCORE_CAP = 10          # per-game score is capped at 10 (clamped on ingest)
 MAX_PLACEMENTS = 64     # arbitrary-but-large cap on placements per season
 
-HEADER_RE = re.compile(r"^season\s+(\d+)\s+scores\b.*$", re.IGNORECASE)
+HEADER_RE = re.compile(r"^season\s+(\d+)\s+scores?\b.*$", re.IGNORECASE)
 PLACEMENT_RE = re.compile(r"^\s*(\d+)(st|nd|rd|th)\s*[-\u2013\u2014]\s*(.+)$")
 SCORE_RE = re.compile(r"\((\d+)\)\s*$")  # trailing (score) on a placement line
 
