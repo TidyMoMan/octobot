@@ -54,7 +54,7 @@ DB_PATH = os.path.join(DATA_DIR, "scores.json")
 SCORE_CAP = 10          # per-game score is capped at 10 (clamped on ingest)
 MAX_PLACEMENTS = 64     # arbitrary-but-large cap on placements per season
 
-HEADER_RE = re.compile(r"^season\s+(\d+)\s+scores?\b.*$", re.IGNORECASE)
+HEADER_RE = re.compile(r"^season\s+(\d+)\s+scores?\b", re.IGNORECASE)
 PLACEMENT_RE = re.compile(r"^\s*(\d+)(st|nd|rd|th)\s*[-\u2013\u2014]\s*(.+)$")
 SCORE_RE = re.compile(r"\((\d+)\)\s*$")  # trailing (score) on a placement line
 
@@ -94,13 +94,36 @@ def parse_score(text: str):
     return text.strip(), score
 
 
+def _handle_placement(out, season, line):
+    """If `line` is a valid placement, append (season, placement, ordinal, player, score)."""
+    m = PLACEMENT_RE.match(line)
+    if not m:
+        return
+    num = int(m.group(1))
+    suffix = m.group(2).lower()
+    if suffix != ordinal_suffix(num):
+        return  # malformed ordinal, not a real placement line
+    player, score = parse_score(m.group(3))
+    if not player:
+        return
+    out.append((season, num, f"{num}{suffix}", player, score))
+
+
 def parse_message(content: str):
     """Yield (season, placement, ordinal, player, score) tuples from a message.
 
     A "Season N Scores" line opens a season; following placement lines are
-    attached to it until the next header. Placement lines before any header
-    (no season context) are ignored. Lines whose ordinal suffix doesn't match
-    the number (e.g. "1th") are skipped as non-placements.
+    attached to it until the next header. Lines whose ordinal suffix doesn't
+    match the number (e.g. "1th") are skipped as non-placements.
+
+    Two real-world wrinkles handled:
+      - The first placement is often on the SAME line as the header
+        (e.g. "Season 12 Scores 1st - name (10)"). The header sets the season
+        and the remainder of that line is also parsed, so the top score isn't
+        dropped.
+      - If the season header is stripped/merged by Discord and never appears on
+        its own line, we fall back to detecting "Season N" anywhere in the
+        message and attribute all placements to it.
     """
     out = []
     current_season = None
@@ -109,20 +132,21 @@ def parse_message(content: str):
         header = HEADER_RE.match(line)
         if header:
             current_season = int(header.group(1))
+            # Parse a placement that trails the header on the same line.
+            _handle_placement(out, current_season, line[header.end():].strip())
             continue
         if current_season is None:
             continue
-        m = PLACEMENT_RE.match(line)
-        if not m:
-            continue
-        num = int(m.group(1))
-        suffix = m.group(2).lower()
-        if suffix != ordinal_suffix(num):
-            continue  # malformed ordinal, not a real placement line
-        player, score = parse_score(m.group(3))
-        if not player:
-            continue
-        out.append((current_season, num, f"{num}{suffix}", player, score))
+        _handle_placement(out, current_season, line)
+
+    if not out:
+        # Fallback: no season header line found at all. Look for "Season N"
+        # anywhere and attribute every placement in the message to it.
+        m = re.search(r"season\s+(\d+)", content, re.IGNORECASE)
+        if m:
+            season = int(m.group(1))
+            for line in content.splitlines():
+                _handle_placement(out, season, strip_markdown(line))
     return out
 
 
